@@ -8,6 +8,8 @@ on:
       - "yolks/sbox/Dockerfile"
       - "yolks/sbox/entrypoint.sh"
       - ".github/workflows/docker-publish.yml"
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
 
 env:

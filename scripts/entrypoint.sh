@@ -1,13 +1,17 @@
 #!/bin/bash
-# ============================================================
-#  s&box Dedicated Server — Entrypoint Script (aus yolks/sbox/entrypoint.sh)
-#  Laeuft im Runtime-Container (ghcr.io/freshdoktor/yolks:sbox)
-#  als container User.
-# ============================================================
-
+# Readable copy of yolks/sbox/entrypoint.sh (the file baked into the image).
+# Runs in ghcr.io/freshdoktor/yolks:sbox as the container user.
 cd /home/container
 
-export TERM=dumb
+mkdir -p download/assets/models
+mkdir -p config/convar
+
+# Set TTY window size so Console.WindowWidth doesn't return -1 in .NET.
+# s&box crashes with ArgumentOutOfRangeException if no window size is set
+# on the PTY (Pelican allocates a TTY but doesn't set dimensions).
+stty cols 120 rows 30 2>/dev/null || true
+
+export TERM=xterm-256color
 
 # SteamCMD Permissions fix (Pelican volume mount can reset these)
 chmod +x /opt/steamcmd/steamcmd.sh 2>/dev/null
@@ -17,13 +21,51 @@ chmod +x /opt/steamcmd/linux32/steamcmd 2>/dev/null
 if [ "${SBOX_AUTO_UPDATE}" = "1" ]; then
     /opt/steamcmd/steamcmd.sh +force_install_dir /home/container \
         +login anonymous \
-        +app_update 1892930 validate \
+        +app_update 1892930 ${SBOX_BRANCH:+-beta ${SBOX_BRANCH}} validate \
         +quit
 fi
 
-# Pelican STARTUP override
-if [ -n "${STARTUP}" ]; then
-    eval "${STARTUP}"
-else
-    exec bash sbox-server.sh
+# The server no longer ships the Steam client library. Steamworks loads it
+# from ~/.steam/sdk64, so link the one from SteamCMD (see Facepunch's
+# dedicated server docs). The install script also leaves a copy there as a
+# fallback in case SteamCMD in the image has no linux64 folder.
+mkdir -p "${HOME}/.steam/sdk64"
+if [ -f /opt/steamcmd/linux64/steamclient.so ]; then
+    ln -sf /opt/steamcmd/linux64/steamclient.so "${HOME}/.steam/sdk64/steamclient.so"
 fi
+
+chmod +x sbox-server 2>/dev/null
+
+# Default command if Pelican passes no STARTUP (e.g. plain docker run)
+if [ -z "${STARTUP}" ]; then
+    STARTUP="./sbox-server +game ${GAME:-facepunch.sandbox} ${MAP} +hostname \"${SERVER_NAME:-s&box Server}\" ${SBOX_EXTRA_ARGS}"
+fi
+
+# Servers created with older versions of the egg start "dotnet sbox-server.dll".
+# Facepunch now ships a native "sbox-server" launcher with its own .NET runtime
+# in bin/dotnet. Use whichever of the two the installed build actually has.
+if [[ "${STARTUP}" == *"dotnet sbox-server.dll"* ]] && [ ! -f sbox-server.dll ] && [ -f sbox-server ]; then
+    STARTUP="${STARTUP/dotnet sbox-server.dll/./sbox-server}"
+elif [[ "${STARTUP}" == *"./sbox-server "* ]] && [ ! -f sbox-server ] && [ -f sbox-server.dll ]; then
+    STARTUP="${STARTUP/.\/sbox-server /dotnet sbox-server.dll }"
+fi
+
+# Append optional args kept out of STARTUP so they stay conditional
+if [ "${ENABLE_DIRECT_CONNECT:-0}" = "1" ]; then
+    STARTUP="${STARTUP} +port ${SERVER_PORT} +net_hide_address 0"
+fi
+if [ -n "${TOKEN:-}" ]; then
+    # Keep the variable unexpanded here: the inner bash expands it at runtime,
+    # so a crash report ("Segmentation fault ... ./sbox-server ...") prints
+    # ${TOKEN} instead of the secret token itself.
+    STARTUP="${STARTUP} +net_game_server_token \${TOKEN}"
+fi
+if [ -n "${QUERY_PORT:-}" ]; then
+    STARTUP="${STARTUP} +net_query_port ${QUERY_PORT}"
+fi
+
+# Pelican STARTUP override
+# Pipe through grep to suppress the periodic stats ticker lines that s&box
+# outputs (Network/Physics/NavMesh/Animation/Update timings). pipefail ensures
+# the server's exit code is propagated, not grep's.
+exec bash -o pipefail -c "${STARTUP} 2>&1 | grep --line-buffered -Ev '(Network|Physics|NavMesh|Animation|Update)[[:space:]]+[0-9]+\.[0-9]+ms'"

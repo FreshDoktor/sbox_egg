@@ -7,23 +7,23 @@
     "exported_at": "2026-05-01T00:00:00+00:00",
     "name": "s&box Dedicated Server",
     "author": "freshdoktor@freshgaming.eu",
-    "description": "s&box Dedicated Server running natively on Linux with .NET Runtime.",
+    "description": "s&box Dedicated Server running natively on Linux (sbox-server with its bundled .NET runtime).",
     "features": ["tty"],
     "docker_images": {
         "sbox": "ghcr.io/freshdoktor/yolks:sbox",
         "sbox-beta": "ghcr.io/freshdoktor/yolks:sbox-beta"
     },
     "file_denylist": [],
-    "startup": "export LD_LIBRARY_PATH=$(pwd)/bin/linuxsteamrt64:$LD_LIBRARY_PATH && dotnet sbox-server.dll +game {{GAME}} {{MAP}} +hostname \"{{SERVER_NAME}}\" +maxplayers {{MAX_PLAYERS}} {{SBOX_EXTRA_ARGS}}",
+    "startup": "./sbox-server +game {{GAME}} {{MAP}} +hostname \"{{SERVER_NAME}}\" {{SBOX_EXTRA_ARGS}}",
     "config": {
         "files": "{}",
-        "startup": "{\"done\": \"Loading game|Server started\"}",
+        "startup": "{\"done\": \"Server started!\"}",
         "logs": "{}",
         "stop": "^C"
     },
     "scripts": {
         "installation": {
-            "script": "#!/bin/bash\ndpkg --add-architecture i386\napt-get update\napt-get install -y --no-install-recommends curl lib32gcc-s1 lib32stdc++6\n\nmkdir -p /mnt/server\nmkdir -p /opt/steamcmd\n\ncurl -sqL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xzvf - -C /opt/steamcmd\n\n# Run SteamCMD once to let it update itself\n/opt/steamcmd/steamcmd.sh +quit\n\nBRANCH_ARG=\"\"\nif [ -n \"${SBOX_BRANCH}\" ]; then\n    BRANCH_ARG=\"-beta ${SBOX_BRANCH}\"\nfi\n\n/opt/steamcmd/steamcmd.sh +force_install_dir /mnt/server \\\n    +login anonymous \\\n    +app_update 1892930 ${BRANCH_ARG} validate \\\n    +quit\n\nchown -R 999:999 /mnt/server",
+            "script": "#!/bin/bash\ndpkg --add-architecture i386\napt-get update\napt-get install -y --no-install-recommends curl lib32gcc-s1 lib32stdc++6\n\nmkdir -p /mnt/server\nmkdir -p /opt/steamcmd\n\ncurl -sqL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xzvf - -C /opt/steamcmd\n\n# Run SteamCMD once to let it update itself\n/opt/steamcmd/steamcmd.sh +quit\n\nBRANCH_ARG=\"\"\nif [ -n \"${SBOX_BRANCH}\" ]; then\n    BRANCH_ARG=\"-beta ${SBOX_BRANCH}\"\nfi\n\n/opt/steamcmd/steamcmd.sh +force_install_dir /mnt/server \\\n    +login anonymous \\\n    +app_update 1892930 ${BRANCH_ARG} validate \\\n    +quit\n\n# The server no longer ships the Steam client library; Steamworks loads it from ~/.steam/sdk64\nmkdir -p /mnt/server/.steam/sdk64\ncp -v /opt/steamcmd/linux64/steamclient.so /mnt/server/.steam/sdk64/steamclient.so\n\nchmod +x /mnt/server/sbox-server 2>/dev/null || true\n\nchown -R 999:999 /mnt/server",
             "container": "ghcr.io/parkervcp/installers:ubuntu",
             "entrypoint": "bash"
         }
@@ -80,16 +80,6 @@
             "field_type": "text"
         },
         {
-            "name": "Server Port",
-            "description": "UDP port the server listens on. Must match the port allocated in the panel.",
-            "env_variable": "SERVER_PORT",
-            "default_value": "27015",
-            "user_viewable": true,
-            "user_editable": false,
-            "rules": "required|integer|between:1024,65535",
-            "field_type": "text"
-        },
-        {
             "name": "Query Port",
             "description": "Port for Steam server browser queries. Leave empty to use the default.",
             "env_variable": "QUERY_PORT",
@@ -101,7 +91,7 @@
         },
         {
             "name": "Enable Direct Connect",
-            "description": "Set to 1 to advertise direct connections (bypasses Steam relay). Requires correct SERVER_PORT and port forwarding. Leave at 0 to use Steam relay.",
+            "description": "Set to 1 to advertise direct connections (bypasses Steam relay). Uses the server's primary allocation port, which must be reachable. Leave at 0 to use Steam relay.",
             "env_variable": "ENABLE_DIRECT_CONNECT",
             "default_value": "0",
             "user_viewable": true,
@@ -111,7 +101,7 @@
         },
         {
             "name": "Game Server Token",
-            "description": "Steam Game Server Login Token for server authentication.",
+            "description": "Optional Steam game server token (steamcommunity.com/dev/managegameservers). Keeps the server's Steam ID stable across restarts. Facepunch says this only works once s&box is released.",
             "env_variable": "TOKEN",
             "default_value": "",
             "user_viewable": false,
@@ -131,7 +121,7 @@
         },
         {
             "name": "Beta Branch",
-            "description": "SteamCMD beta branch to install (leave empty for stable).",
+            "description": "SteamCMD beta branch to install, e.g. staging (leave empty for stable). Staging servers may not be joinable by everyone.",
             "env_variable": "SBOX_BRANCH",
             "default_value": "",
             "user_viewable": false,

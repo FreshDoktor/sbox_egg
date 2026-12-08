@@ -1,10 +1,6 @@
 #!/bin/bash
-# ============================================================
-#  s&box Dedicated Server — Install Script (aus egg-sbox.json)
-#  Laeuft im Installer-Container (ghcr.io/parkervcp/installers:ubuntu)
-#  als root. Zielverzeichnis: /mnt/server
-# ============================================================
-
+# Readable copy of the install script embedded in egg-sbox.json.
+# Runs once in ghcr.io/parkervcp/installers:ubuntu as root, target /mnt/server.
 dpkg --add-architecture i386
 apt-get update
 apt-get install -y --no-install-recommends curl lib32gcc-s1 lib32stdc++6
@@ -26,5 +22,11 @@ fi
     +login anonymous \
     +app_update 1892930 ${BRANCH_ARG} validate \
     +quit
+
+# The server no longer ships the Steam client library; Steamworks loads it from ~/.steam/sdk64
+mkdir -p /mnt/server/.steam/sdk64
+cp -v /opt/steamcmd/linux64/steamclient.so /mnt/server/.steam/sdk64/steamclient.so
+
+chmod +x /mnt/server/sbox-server 2>/dev/null || true
 
 chown -R 999:999 /mnt/server

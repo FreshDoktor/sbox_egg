@@ -1,18 +1,39 @@
 # s&box Dedicated Server - Pelican Egg
 
-Pelican Egg and Docker image for the s&box Dedicated Server, running natively on Linux with .NET Runtime.
+Pelican Egg and Docker image for the s&box Dedicated Server, running natively on Linux.
+
+Follows Facepunch's [Dedicated Servers documentation](https://sbox.game/dev/doc/networking/dedicated-servers/).
 
 ## Status / Disclaimer
 
-This egg is experimental. The s&box dedicated server on native Linux is not officially supported by Facepunch and may break with any game update.
+This egg is experimental. s&box is still in development and the server may break with any game update.
 The initial startup may appear stuck — this is normal while assets are being downloaded. Monitor progress via the network graph in the panel.
+
+**Known issues:**
+- Sometimes the initial installation fails and the server needs to be recreated. I am already on it. 
+- Console commands sent from the panel (e.g. `status`) reach the terminal but s&box does not answer them.
 
 ## Overview
 
 - **Docker Image**: `ghcr.io/freshdoktor/yolks:sbox`
-- **Base**: `ghcr.io/parkervcp/yolks:ubuntu` with .NET 10 Runtime and SteamCMD
+- **Base**: `ghcr.io/parkervcp/yolks:ubuntu` with SteamCMD (and a .NET 10 runtime as fallback for older server builds)
 - **Steam App ID**: `1892930`
+- **Start command**: `./sbox-server +game <game> [map] +hostname "<name>"`. The server ships its own .NET runtime in `bin/dotnet`.
 - **Stop Signal**: `^C` (SIGINT)
+
+### Steam client library
+
+The server no longer ships `steamclient.so`, but needs it in `~/.steam/sdk64/` to start Steamworks. The install script copies it there from SteamCMD, and the entrypoint links the current one from `/opt/steamcmd/linux64/` on every start.
+
+### Older servers
+
+Servers created with an earlier version of this egg keep their old startup command (`dotnet sbox-server.dll ...`). The entrypoint rewrites it to `./sbox-server` when the installed build no longer has `sbox-server.dll`, so they keep working without editing the startup. You can also replace the startup command on the server's Startup page with the new one from the egg.
+
+## Connecting
+
+By default s&box routes connections through Steam's relay, so the server's IP is not exposed. Once the game has created a lobby, run `status` in the server console to see the lobby ID, then join from the client console with `connect <lobbyId>` (without the `steamid:` prefix). Set `ENABLE_DIRECT_CONNECT=1` to advertise the allocated port instead.
+
+For testing several instances on one machine, Facepunch documents `+net_allow_local 1` (add it to Extra Arguments). Clients on that machine then join with `connect local`.
 
 ## Project Structure
 
@@ -35,7 +56,7 @@ The `scripts/` directory contains readable copies of the scripts embedded in `eg
 ### Install vs Runtime
 
 - **Install** (`egg-sbox.json` script): Runs once in `ghcr.io/parkervcp/installers:ubuntu` as root. Downloads SteamCMD and s&box server files to `/mnt/server`.
-- **Runtime** (`yolks/sbox/`): Custom image based on `ghcr.io/parkervcp/yolks:ubuntu` with .NET 10 Runtime and SteamCMD pre-installed. Runs the server via `dotnet sbox-server.dll` as non-root `container` user.
+- **Runtime** (`yolks/sbox/`): Custom image based on `ghcr.io/parkervcp/yolks:ubuntu` with SteamCMD pre-installed. Links the Steam client library and runs the server via `./sbox-server` as non-root `container` user.
 
 ## Variables
 
@@ -44,14 +65,14 @@ The `scripts/` directory contains readable copies of the scripts embedded in `eg
 | `GAME` | `facepunch.sandbox` | Game mode (e.g. `facepunch.sandbox`, `thieves.terrortown`) |
 | `SERVER_NAME` | `s&box Server` | Server name in browser |
 | `MAP` | (empty) | Map to load (empty = default) |
-| `MAX_PLAYERS` | `8` | Maximum player count |
+| `MAX_PLAYERS` | `8` | Maximum player count (reserved, currently controlled by the game mode) |
 | `SBOX_EXTRA_ARGS` | (empty) | Additional startup arguments |
 | `SBOX_AUTO_UPDATE` | `1` | Auto-update via SteamCMD on startup |
 | `ENABLE_DIRECT_CONNECT` | `0` | Set to `1` to advertise direct connections and bypass Steam relay |
-| `SERVER_PORT` | `27015` | UDP port — only used when `ENABLE_DIRECT_CONNECT=1` |
+| `SERVER_PORT` | (allocation) | Set by Wings to the server's primary allocation port, not an egg variable. Only used when `ENABLE_DIRECT_CONNECT=1` |
 | `QUERY_PORT` | (empty) | Steam server browser query port, optional |
-| `TOKEN` | (empty) | Steam Game Server Login Token, optional (hidden) |
-| `SBOX_BRANCH` | (empty) | SteamCMD beta branch (hidden) |
+| `TOKEN` | (empty) | Steam game server token (`+net_game_server_token`), optional (hidden). Keeps the Steam ID stable across restarts. Passed as `${TOKEN}` so crash output in the console does not show the token |
+| `SBOX_BRANCH` | (empty) | SteamCMD beta branch, e.g. `staging` (hidden). Staging servers may not be joinable by everyone |
 
 ## Building the Docker Image Locally
 
@@ -84,7 +105,7 @@ docker run -it \
   ghcr.io/freshdoktor/yolks:sbox
 ```
 
-The server should start and output "Loading game" or "Server started".
+The server should start and output `Server started! (SteamID: ...)`. The egg uses that line to mark the server as running. Wings matches it as plain text (a regex would need the `regex:` prefix).
 
 ## Pelican Installation
 

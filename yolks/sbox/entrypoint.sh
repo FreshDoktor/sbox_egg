@@ -23,12 +23,40 @@ if [ "${SBOX_AUTO_UPDATE}" = "1" ]; then
         +quit
 fi
 
+# The server no longer ships the Steam client library. Steamworks loads it
+# from ~/.steam/sdk64, so link the one from SteamCMD (see Facepunch's
+# dedicated server docs). The install script also leaves a copy there as a
+# fallback in case SteamCMD in the image has no linux64 folder.
+mkdir -p "${HOME}/.steam/sdk64"
+if [ -f /opt/steamcmd/linux64/steamclient.so ]; then
+    ln -sf /opt/steamcmd/linux64/steamclient.so "${HOME}/.steam/sdk64/steamclient.so"
+fi
+
+chmod +x sbox-server 2>/dev/null
+
+# Default command if Pelican passes no STARTUP (e.g. plain docker run)
+if [ -z "${STARTUP}" ]; then
+    STARTUP="./sbox-server +game ${GAME:-facepunch.sandbox} ${MAP} +hostname \"${SERVER_NAME:-s&box Server}\" ${SBOX_EXTRA_ARGS}"
+fi
+
+# Servers created with older versions of the egg start "dotnet sbox-server.dll".
+# Facepunch now ships a native "sbox-server" launcher with its own .NET runtime
+# in bin/dotnet. Use whichever of the two the installed build actually has.
+if [[ "${STARTUP}" == *"dotnet sbox-server.dll"* ]] && [ ! -f sbox-server.dll ] && [ -f sbox-server ]; then
+    STARTUP="${STARTUP/dotnet sbox-server.dll/./sbox-server}"
+elif [[ "${STARTUP}" == *"./sbox-server "* ]] && [ ! -f sbox-server ] && [ -f sbox-server.dll ]; then
+    STARTUP="${STARTUP/.\/sbox-server /dotnet sbox-server.dll }"
+fi
+
 # Append optional args kept out of STARTUP so they stay conditional
 if [ "${ENABLE_DIRECT_CONNECT:-0}" = "1" ]; then
     STARTUP="${STARTUP} +port ${SERVER_PORT} +net_hide_address 0"
 fi
 if [ -n "${TOKEN:-}" ]; then
-    STARTUP="${STARTUP} +net_game_server_token ${TOKEN}"
+    # Keep the variable unexpanded here: the inner bash expands it at runtime,
+    # so a crash report ("Segmentation fault ... ./sbox-server ...") prints
+    # ${TOKEN} instead of the secret token itself.
+    STARTUP="${STARTUP} +net_game_server_token \${TOKEN}"
 fi
 if [ -n "${QUERY_PORT:-}" ]; then
     STARTUP="${STARTUP} +net_query_port ${QUERY_PORT}"
@@ -38,8 +66,4 @@ fi
 # Pipe through grep to suppress the periodic stats ticker lines that s&box
 # outputs (Network/Physics/NavMesh/Animation/Update timings). pipefail ensures
 # the server's exit code is propagated, not grep's.
-if [ -n "${STARTUP}" ]; then
-    exec bash -o pipefail -c "${STARTUP} 2>&1 | grep --line-buffered -Ev '(Network|Physics|NavMesh|Animation|Update)[[:space:]]+[0-9]+\.[0-9]+ms'"
-else
-    exec bash sbox-server.sh
-fi
+exec bash -o pipefail -c "${STARTUP} 2>&1 | grep --line-buffered -Ev '(Network|Physics|NavMesh|Animation|Update)[[:space:]]+[0-9]+\.[0-9]+ms'"

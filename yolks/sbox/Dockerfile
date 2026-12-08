@@ -4,7 +4,10 @@ LABEL author="FreshDoktor" maintainer="freshdoktor@freshgaming.eu"
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# .NET 10 Runtime + SteamCMD dependencies + libgdiplus for s&box
+# .NET 10 Runtime + SteamCMD dependencies + libgdiplus for s&box.
+# Current server builds ship their own runtime in bin/dotnet and start via
+# ./sbox-server. The system runtime stays for builds that still need
+# "dotnet sbox-server.dll" (see entrypoint.sh).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         wget apt-transport-https ca-certificates curl iproute2 tini \
@@ -24,11 +27,14 @@ RUN apt-get update \
 RUN sed -i '/^\[openssl_init\]/a ssl_conf = ssl_sect' /etc/ssl/openssl.cnf \
     && printf '\n[ssl_sect]\nsystem_default = ssl_default_sect\n\n[ssl_default_sect]\nMinProtocol = TLSv1.2\nMaxProtocol = TLSv1.2\nCipherString = DEFAULT@SECLEVEL=1\n' >> /etc/ssl/openssl.cnf
 
-# SteamCMD
+# SteamCMD. Run it once so it updates itself and creates linux64/steamclient.so,
+# which the server needs in ~/.steam/sdk64 (linked by entrypoint.sh).
 ENV STEAMCMD_DIR="/opt/steamcmd"
 RUN mkdir -p "${STEAMCMD_DIR}" \
     && curl -sqL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz \
         | tar -xzvf - -C "${STEAMCMD_DIR}" \
+    && ("${STEAMCMD_DIR}/steamcmd.sh" +quit || true) \
+    && test -f "${STEAMCMD_DIR}/linux64/steamclient.so" \
     && chmod -R 755 "${STEAMCMD_DIR}" \
     && chown -R container:container "${STEAMCMD_DIR}"
 
