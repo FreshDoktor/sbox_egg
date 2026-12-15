@@ -18,8 +18,11 @@ if [ -n "${SBOX_BRANCH}" ]; then
     BRANCH_ARG="-beta ${SBOX_BRANCH}"
 fi
 
+# Refresh the app info first: with a stale cache SteamCMD fails with
+# "Missing configuration" or "state is 0x6 after update job"
 /opt/steamcmd/steamcmd.sh +force_install_dir /mnt/server \
     +login anonymous \
+    +app_info_update 1 \
     +app_update 1892930 ${BRANCH_ARG} validate \
     +quit
 

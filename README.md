@@ -12,6 +12,11 @@ The initial startup may appear stuck — this is normal while assets are being d
 **Known issues:**
 - Sometimes the initial installation fails and the server needs to be recreated. I am already on it. 
 - Console commands sent from the panel (e.g. `status`) reach the terminal but s&box does not answer them.
+- The auto-update on startup currently does not update the server: SteamCMD in the container stops after its self-update check. Until this is fixed, use **Reinstall** in the panel to install a new s&box version (settings and data are kept).
+
+### Update fails with "state is 0x6"
+
+If the install ends with `Error! App '1892930' state is 0x6 after update job` (or `Missing configuration`), SteamCMD's cached app state is stale. The install script runs `+app_info_update 1` before `+app_update` to avoid this. If it still happens, rename or delete `steamapps/appmanifest_1892930.acf` (and `steamapps/downloading`, `steamapps/temp`) in the file manager and reinstall. The game files stay and `validate` only downloads what changed.
 
 ## Overview
 

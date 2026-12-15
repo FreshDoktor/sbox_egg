@@ -19,6 +19,7 @@ chmod +x /opt/steamcmd/linux32/steamcmd 2>/dev/null
 if [ "${SBOX_AUTO_UPDATE}" = "1" ]; then
     /opt/steamcmd/steamcmd.sh +force_install_dir /home/container \
         +login anonymous \
+        +app_info_update 1 \
         +app_update 1892930 ${SBOX_BRANCH:+-beta ${SBOX_BRANCH}} validate \
         +quit
 fi
