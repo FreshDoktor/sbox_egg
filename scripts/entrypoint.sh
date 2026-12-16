@@ -64,6 +64,10 @@ fi
 if [ -n "${QUERY_PORT:-}" ]; then
     STARTUP="${STARTUP} +net_query_port ${QUERY_PORT}"
 fi
+if [ -n "${WORKSHOP_COLLECTION:-}" ]; then
+    # The server installs and updates the collection's items on every start
+    STARTUP="${STARTUP} +host_workshop_collection ${WORKSHOP_COLLECTION}"
+fi
 
 # Pelican STARTUP override
 # Pipe through grep to suppress the periodic stats ticker lines that s&box

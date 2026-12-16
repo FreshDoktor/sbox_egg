@@ -60,6 +60,16 @@
             "field_type": "text"
         },
         {
+            "name": "Workshop Collection",
+            "description": "Optional Steam Workshop collection ID (from steamcommunity.com/sharedfiles/filedetails/?id=<ID>). The server installs and updates its games, maps and addons on every start. Alternatively list item IDs in config/workshop.json.",
+            "env_variable": "WORKSHOP_COLLECTION",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|integer",
+            "field_type": "text"
+        },
+        {
             "name": "Extra Arguments",
             "description": "Additional command-line arguments to pass to the server.",
             "env_variable": "SBOX_EXTRA_ARGS",

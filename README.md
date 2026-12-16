@@ -40,6 +40,15 @@ By default s&box routes connections through Steam's relay, so the server's IP is
 
 For testing several instances on one machine, Facepunch documents `+net_allow_local 1` (add it to Extra Arguments). Clients on that machine then join with `connect local`.
 
+## Steam Workshop content
+
+Since the "Making Waves" update (November 2026) the server loads games, maps and addons from the Steam Workshop, as described in Facepunch's [Workshop for Dedicated Servers](https://sbox.game/dev/doc/networking/dedicated-servers/server-workshop). There are two ways to choose the items:
+
+- **Collection**: put the collection's ID (the `id=` part of its `steamcommunity.com/sharedfiles/filedetails/?id=<ID>` URL) in `WORKSHOP_COLLECTION`. The entrypoint passes it as `+host_workshop_collection <ID>`. Items added to or removed from the collection on Steam apply on the next start, without changes to the server.
+- **Item list**: list the item IDs as a JSON array in `config/workshop.json` in the file manager, e.g. `[3840940270, 3828570091]`.
+
+The server installs new items and updates existing ones every time it starts. SteamCMD keeps logging in anonymously; Facepunch's docs do not mention a login or the game server token for Workshop downloads.
+
 ## Project Structure
 
 ```
@@ -71,6 +80,7 @@ The `scripts/` directory contains readable copies of the scripts embedded in `eg
 | `SERVER_NAME` | `s&box Server` | Server name in browser |
 | `MAP` | (empty) | Map to load (empty = default) |
 | `MAX_PLAYERS` | `8` | Maximum player count (reserved, currently controlled by the game mode) |
+| `WORKSHOP_COLLECTION` | (empty) | Steam Workshop collection ID, optional. Passed as `+host_workshop_collection`, see [Steam Workshop content](#steam-workshop-content) |
 | `SBOX_EXTRA_ARGS` | (empty) | Additional startup arguments |
 | `SBOX_AUTO_UPDATE` | `1` | Auto-update via SteamCMD on startup |
 | `ENABLE_DIRECT_CONNECT` | `0` | Set to `1` to advertise direct connections and bypass Steam relay |
