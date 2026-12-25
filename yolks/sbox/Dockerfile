@@ -29,8 +29,8 @@ RUN sed -i '/^\[openssl_init\]/a ssl_conf = ssl_sect' /etc/ssl/openssl.cnf \
 
 # SteamCMD. It cannot go online during the image build, so it bootstraps
 # (and creates linux64/steamclient.so) on the first update at container start.
-# entrypoint.sh then links steamclient.so into ~/.steam/sdk64; the install
-# script leaves a copy there as well.
+# Wings mounts the image read-only, so entrypoint.sh runs a copy of it from the
+# server volume and copies steamclient.so into ~/.steam/sdk64.
 ENV STEAMCMD_DIR="/opt/steamcmd"
 RUN mkdir -p "${STEAMCMD_DIR}" \
     && curl -sqL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz \

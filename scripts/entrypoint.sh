@@ -13,26 +13,34 @@ stty cols 120 rows 30 2>/dev/null || true
 
 export TERM=xterm-256color
 
-# SteamCMD Permissions fix (Pelican volume mount can reset these)
-chmod +x /opt/steamcmd/steamcmd.sh 2>/dev/null
-chmod +x /opt/steamcmd/linux32/steamcmd 2>/dev/null
+STEAMCMD_HOME="/home/container/.steamcmd"
 
 # SteamCMD Update
 if [ "${SBOX_AUTO_UPDATE}" = "1" ]; then
-    /opt/steamcmd/steamcmd.sh +force_install_dir /home/container \
+    # Wings mounts the image read-only, but SteamCMD must update itself before
+    # it does anything else, so it runs from a copy in the server volume.
+    if [ ! -f "${STEAMCMD_HOME}/steamcmd.sh" ]; then
+        mkdir -p "${STEAMCMD_HOME}"
+        cp -r /opt/steamcmd/. "${STEAMCMD_HOME}/"
+    fi
+    chmod +x "${STEAMCMD_HOME}/steamcmd.sh" "${STEAMCMD_HOME}/linux32/steamcmd" 2>/dev/null
+
+    # No "validate" here: it reads all server files on every start. The install script does it.
+    if ! "${STEAMCMD_HOME}/steamcmd.sh" +force_install_dir /home/container \
         +login anonymous \
         +app_info_update 1 \
-        +app_update 1892930 ${SBOX_BRANCH:+-beta ${SBOX_BRANCH}} validate \
-        +quit
+        +app_update 1892930 ${SBOX_BRANCH:+-beta ${SBOX_BRANCH}} \
+        +quit; then
+        echo "WARNING: The s&box update failed, starting the installed version. Reinstall the server if this keeps happening."
+    fi
 fi
 
 # The server no longer ships the Steam client library. Steamworks loads it
-# from ~/.steam/sdk64, so link the one from SteamCMD (see Facepunch's
-# dedicated server docs). The install script also leaves a copy there as a
-# fallback in case SteamCMD in the image has no linux64 folder.
+# from ~/.steam/sdk64 (see Facepunch's dedicated server docs). The install
+# script puts a copy there; refresh it with the one from SteamCMD.
 mkdir -p "${HOME}/.steam/sdk64"
-if [ -f /opt/steamcmd/linux64/steamclient.so ]; then
-    ln -sf /opt/steamcmd/linux64/steamclient.so "${HOME}/.steam/sdk64/steamclient.so"
+if [ -f "${STEAMCMD_HOME}/linux64/steamclient.so" ]; then
+    cp --remove-destination "${STEAMCMD_HOME}/linux64/steamclient.so" "${HOME}/.steam/sdk64/steamclient.so"
 fi
 
 chmod +x sbox-server 2>/dev/null

@@ -19,11 +19,11 @@
         "files": "{}",
         "startup": "{\"done\": \"Server started!\"}",
         "logs": "{}",
-        "stop": "^C"
+        "stop": "quit"
     },
     "scripts": {
         "installation": {
-            "script": "#!/bin/bash\ndpkg --add-architecture i386\napt-get update\napt-get install -y --no-install-recommends curl lib32gcc-s1 lib32stdc++6\n\nmkdir -p /mnt/server\nmkdir -p /opt/steamcmd\n\ncurl -sqL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xzvf - -C /opt/steamcmd\n\n# Run SteamCMD once to let it update itself\n/opt/steamcmd/steamcmd.sh +quit\n\nBRANCH_ARG=\"\"\nif [ -n \"${SBOX_BRANCH}\" ]; then\n    BRANCH_ARG=\"-beta ${SBOX_BRANCH}\"\nfi\n\n# Refresh the app info first: with a stale cache SteamCMD fails with\n# \"Missing configuration\" or \"state is 0x6 after update job\"\n/opt/steamcmd/steamcmd.sh +force_install_dir /mnt/server \\\n    +login anonymous \\\n    +app_info_update 1 \\\n    +app_update 1892930 ${BRANCH_ARG} validate \\\n    +quit\n\n# The server no longer ships the Steam client library; Steamworks loads it from ~/.steam/sdk64\nmkdir -p /mnt/server/.steam/sdk64\ncp -v /opt/steamcmd/linux64/steamclient.so /mnt/server/.steam/sdk64/steamclient.so\n\nchmod +x /mnt/server/sbox-server 2>/dev/null || true\n\nchown -R 999:999 /mnt/server",
+            "script": "#!/bin/bash\ndpkg --add-architecture i386\napt-get update\napt-get install -y --no-install-recommends curl lib32gcc-s1 lib32stdc++6\n\nmkdir -p /mnt/server\nmkdir -p /opt/steamcmd\n\ncurl -sqL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar -xzvf - -C /opt/steamcmd\n\n# Run SteamCMD once to let it update itself\n/opt/steamcmd/steamcmd.sh +quit\n\nBRANCH_ARG=\"\"\nif [ -n \"${SBOX_BRANCH}\" ]; then\n    BRANCH_ARG=\"-beta ${SBOX_BRANCH}\"\nfi\n\n# Refresh the app info first: with a stale cache SteamCMD fails with\n# \"Missing configuration\" or \"state is 0x6 after update job\"\nrun_steamcmd() {\n    /opt/steamcmd/steamcmd.sh +force_install_dir /mnt/server \\\n        +login anonymous \\\n        +app_info_update 1 \\\n        +app_update 1892930 ${BRANCH_ARG} validate \\\n        +quit\n}\n\nrun_steamcmd\nSTEAM_EXIT=$?\n\n# A stale app manifest or a half-finished download also makes SteamCMD stop\n# with \"state is 0x6 after update job\". Move that state aside and try once more.\nif [ \"$STEAM_EXIT\" -ne 0 ]; then\n    echo \"SteamCMD failed with exit code $STEAM_EXIT, retrying without the previous download state\"\n    STAMP=$(date +%Y%m%d-%H%M%S)\n    for p in steamapps/appmanifest_1892930.acf steamapps/downloading steamapps/temp; do\n        if [ -e \"/mnt/server/$p\" ]; then\n            mv -v \"/mnt/server/$p\" \"/mnt/server/$p.bak-$STAMP\"\n        fi\n    done\n    run_steamcmd\n    STEAM_EXIT=$?\nfi\n\nif [ \"$STEAM_EXIT\" -ne 0 ]; then\n    echo \"SteamCMD failed with exit code $STEAM_EXIT\"\n    exit \"$STEAM_EXIT\"\nfi\n\n# The server no longer ships the Steam client library; Steamworks loads it from ~/.steam/sdk64\nmkdir -p /mnt/server/.steam/sdk64\ncp -v /opt/steamcmd/linux64/steamclient.so /mnt/server/.steam/sdk64/steamclient.so\n\nchmod +x /mnt/server/sbox-server 2>/dev/null || true\n\nchown -R 999:999 /mnt/server",
             "container": "ghcr.io/parkervcp/installers:ubuntu",
             "entrypoint": "bash"
         }
@@ -61,7 +61,7 @@
         },
         {
             "name": "Workshop Collection",
-            "description": "Optional Steam Workshop collection ID (from steamcommunity.com/sharedfiles/filedetails/?id=<ID>). The server installs and updates its games, maps and addons on every start. Alternatively list item IDs in config/workshop.json.",
+            "description": "Optional Steam Workshop collection ID (from steamcommunity.com/sharedfiles/filedetails/?id=<ID>). The collection must be published and publicly visible. The server installs and updates its games, maps and addons on every start. Alternatively list item IDs in config/workshop.json.",
             "env_variable": "WORKSHOP_COLLECTION",
             "default_value": "",
             "user_viewable": true,

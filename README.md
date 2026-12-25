@@ -12,11 +12,11 @@ The initial startup may appear stuck — this is normal while assets are being d
 **Known issues:**
 - Sometimes the initial installation fails and the server needs to be recreated. I am already on it. 
 - Console commands sent from the panel (e.g. `status`) reach the terminal but s&box does not answer them.
-- The auto-update on startup currently does not update the server: SteamCMD in the container stops after its self-update check. Until this is fixed, use **Reinstall** in the panel to install a new s&box version (settings and data are kept).
+- With `SBOX_AUTO_UPDATE=1` the server updates itself on every start. The first start takes longer, because SteamCMD updates itself first. If an update fails, the console shows a warning and the installed version starts; use **Reinstall** in the panel if it keeps failing (settings and data are kept).
 
 ### Update fails with "state is 0x6"
 
-If the install ends with `Error! App '1892930' state is 0x6 after update job` (or `Missing configuration`), SteamCMD's cached app state is stale. The install script runs `+app_info_update 1` before `+app_update` to avoid this. If it still happens, rename or delete `steamapps/appmanifest_1892930.acf` (and `steamapps/downloading`, `steamapps/temp`) in the file manager and reinstall. The game files stay and `validate` only downloads what changed.
+If the install ends with `Error! App '1892930' state is 0x6 after update job` (or `Missing configuration`), SteamCMD's cached app state is stale. The install script runs `+app_info_update 1` before `+app_update` to avoid this. If SteamCMD still fails, the install script moves `steamapps/appmanifest_1892930.acf`, `steamapps/downloading` and `steamapps/temp` aside (renamed to `*.bak-<timestamp>`) and tries once more. Those backups can be deleted once the server runs. If the retry fails too, check the free disk space and reinstall. The game files stay and `validate` only downloads what changed.
 
 ## Overview
 
@@ -24,11 +24,11 @@ If the install ends with `Error! App '1892930' state is 0x6 after update job` (o
 - **Base**: `ghcr.io/parkervcp/yolks:ubuntu` with SteamCMD (and a .NET 10 runtime as fallback for older server builds)
 - **Steam App ID**: `1892930`
 - **Start command**: `./sbox-server +game <game> [map] +hostname "<name>"`. The server ships its own .NET runtime in `bin/dotnet`.
-- **Stop Signal**: `^C` (SIGINT)
+- **Stop command**: `quit`. Shuts the server down cleanly, so players are told that the server is gone instead of timing out (as with `^C`).
 
 ### Steam client library
 
-The server no longer ships `steamclient.so`, but needs it in `~/.steam/sdk64/` to start Steamworks. The install script copies it there from SteamCMD, and the entrypoint links the current one from `/opt/steamcmd/linux64/` on every start.
+The server no longer ships `steamclient.so`, but needs it in `~/.steam/sdk64/` to start Steamworks. The install script copies it there from SteamCMD, and the entrypoint refreshes it from `.steamcmd/linux64/` on every start.
 
 ### Older servers
 
@@ -44,7 +44,7 @@ For testing several instances on one machine, Facepunch documents `+net_allow_lo
 
 Since the "Making Waves" update (November 2026) the server loads games, maps and addons from the Steam Workshop, as described in Facepunch's [Workshop for Dedicated Servers](https://sbox.game/dev/doc/networking/dedicated-servers/server-workshop). There are two ways to choose the items:
 
-- **Collection**: put the collection's ID (the `id=` part of its `steamcommunity.com/sharedfiles/filedetails/?id=<ID>` URL) in `WORKSHOP_COLLECTION`. The entrypoint passes it as `+host_workshop_collection <ID>`. Items added to or removed from the collection on Steam apply on the next start, without changes to the server.
+- **Collection**: put the collection's ID (the `id=` part of its `steamcommunity.com/sharedfiles/filedetails/?id=<ID>` URL) in `WORKSHOP_COLLECTION`. The entrypoint passes it as `+host_workshop_collection <ID>`. Items added to or removed from the collection on Steam apply on the next start, without changes to the server. The collection must be published and publicly visible (check the link in a private browser window), otherwise the server cannot find it and logs `Workshop item <ID> doesn't exist, or the Workshop couldn't be asked about it`.
 - **Item list**: list the item IDs as a JSON array in `config/workshop.json` in the file manager, e.g. `[3840940270, 3828570091]`.
 
 The server installs new items and updates existing ones every time it starts. SteamCMD keeps logging in anonymously; Facepunch's docs do not mention a login or the game server token for Workshop downloads.
@@ -70,7 +70,7 @@ The `scripts/` directory contains readable copies of the scripts embedded in `eg
 ### Install vs Runtime
 
 - **Install** (`egg-sbox.json` script): Runs once in `ghcr.io/parkervcp/installers:ubuntu` as root. Downloads SteamCMD and s&box server files to `/mnt/server`.
-- **Runtime** (`yolks/sbox/`): Custom image based on `ghcr.io/parkervcp/yolks:ubuntu` with SteamCMD pre-installed. Links the Steam client library and runs the server via `./sbox-server` as non-root `container` user.
+- **Runtime** (`yolks/sbox/`): Custom image based on `ghcr.io/parkervcp/yolks:ubuntu` with SteamCMD pre-installed. Wings mounts the image read-only and SteamCMD has to update itself, so the entrypoint runs it from a copy in the server's `.steamcmd/` folder (about 260 MB, can be left out of backups). Updates the Steam client library and runs the server via `./sbox-server` as non-root `container` user.
 
 ## Variables
 
@@ -82,7 +82,7 @@ The `scripts/` directory contains readable copies of the scripts embedded in `eg
 | `MAX_PLAYERS` | `8` | Maximum player count (reserved, currently controlled by the game mode) |
 | `WORKSHOP_COLLECTION` | (empty) | Steam Workshop collection ID, optional. Passed as `+host_workshop_collection`, see [Steam Workshop content](#steam-workshop-content) |
 | `SBOX_EXTRA_ARGS` | (empty) | Additional startup arguments |
-| `SBOX_AUTO_UPDATE` | `1` | Auto-update via SteamCMD on startup |
+| `SBOX_AUTO_UPDATE` | `1` | Auto-update via SteamCMD on startup (without `validate`, which only the install script runs) |
 | `ENABLE_DIRECT_CONNECT` | `0` | Set to `1` to advertise direct connections and bypass Steam relay |
 | `SERVER_PORT` | (allocation) | Set by Wings to the server's primary allocation port, not an egg variable. Only used when `ENABLE_DIRECT_CONNECT=1` |
 | `QUERY_PORT` | (empty) | Steam server browser query port, optional |
