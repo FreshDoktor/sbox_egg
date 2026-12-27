@@ -49,6 +49,12 @@ Since the "Making Waves" update (November 2026) the server loads games, maps and
 
 The server installs new items and updates existing ones every time it starts. SteamCMD keeps logging in anonymously; Facepunch's docs do not mention a login or the game server token for Workshop downloads.
 
+## Server-only scripts
+
+`*.server.csx` files in the server's `core/` folder run on the server without a Workshop addon. Do not change them there while the server runs: s&box reloads them at once, and the scripts of most addons then fail with `Cannot access a disposed object` until a restart.
+
+Upload them to `core-update/` instead, with the same subfolders as in `core/` (for example `core-update/myscript/my.server.csx`). The running server ignores that folder. On the next start the entrypoint moves the files to `core/`, replacing older ones, and lists them in the console. To remove a script, delete it from `core/` while the server is stopped.
+
 ## Project Structure
 
 ```

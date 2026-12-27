@@ -41,6 +41,19 @@ if [ -f "${STEAMCMD_HOME}/linux64/steamclient.so" ]; then
     cp --remove-destination "${STEAMCMD_HOME}/linux64/steamclient.so" "${HOME}/.steam/sdk64/steamclient.so"
 fi
 
+# Files uploaded to core-update/ move to core/ before the server starts. Changing scripts
+# in core/ while the server runs breaks the loaded scripts of most addons until a restart.
+mkdir -p core-update
+if [ -n "$(find core-update -type f -print -quit)" ]; then
+    if cp -r core-update/. core/; then
+        echo "Moved from core-update/ to core/:"
+        (cd core-update && find . -type f -print)
+        find core-update -mindepth 1 -delete
+    else
+        echo "WARNING: Could not copy core-update/ to core/, the files stay there for the next start."
+    fi
+fi
+
 chmod +x sbox-server 2>/dev/null
 
 # Default command if Pelican passes no STARTUP (e.g. plain docker run)
