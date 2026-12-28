@@ -12,11 +12,13 @@ The initial startup may appear stuck — this is normal while assets are being d
 **Known issues:**
 - Sometimes the initial installation fails and the server needs to be recreated. I am already on it. 
 - Console commands sent from the panel (e.g. `status`) reach the terminal but s&box does not answer them.
-- With `SBOX_AUTO_UPDATE=1` the server updates itself on every start. The first start takes longer, because SteamCMD updates itself first. If an update fails, the console shows a warning and the installed version starts; use **Reinstall** in the panel if it keeps failing (settings and data are kept).
+- With `SBOX_AUTO_UPDATE=1` the server updates itself on every start. The first start takes longer, because SteamCMD updates itself first. If an update fails, it is tried once more without SteamCMD's record of the installed build (see below). If that fails too, the console shows a warning and the installed version starts; use **Reinstall** in the panel if it keeps failing (settings and data are kept).
 
 ### Update fails with "state is 0x6"
 
 If the install ends with `Error! App '1892930' state is 0x6 after update job` (or `Missing configuration`), SteamCMD's cached app state is stale. The install script runs `+app_info_update 1` before `+app_update` to avoid this. If SteamCMD still fails, the install script moves `steamapps/appmanifest_1892930.acf`, `steamapps/downloading` and `steamapps/temp` aside (renamed to `*.bak-<timestamp>`) and tries once more. Those backups can be deleted once the server runs. If the retry fails too, check the free disk space and reinstall. The game files stay and `validate` only downloads what changed.
+
+The same error can stop the update on a normal start: Steam may refuse the file lists of the installed build once a newer one is out (`Failed to get manifest request code, 'Access Denied'` in `Steam/logs/content_log.txt`). The entrypoint then moves the same three items to `steamapps/update-state-backup` and tries once more, which compares the files on disk and takes a few minutes. The backup is removed when the update works and put back when it does not.
 
 ## Overview
 

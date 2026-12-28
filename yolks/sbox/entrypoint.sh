@@ -24,12 +24,38 @@ if [ "${SBOX_AUTO_UPDATE}" = "1" ]; then
     chmod +x "${STEAMCMD_HOME}/steamcmd.sh" "${STEAMCMD_HOME}/linux32/steamcmd" 2>/dev/null
 
     # No "validate" here: it reads all server files on every start. The install script does it.
-    if ! "${STEAMCMD_HOME}/steamcmd.sh" +force_install_dir /home/container \
-        +login anonymous \
-        +app_info_update 1 \
-        +app_update 1892930 ${SBOX_BRANCH:+-beta ${SBOX_BRANCH}} \
-        +quit; then
-        echo "WARNING: The s&box update failed, starting the installed version. Reinstall the server if this keeps happening."
+    update_server() {
+        "${STEAMCMD_HOME}/steamcmd.sh" +force_install_dir /home/container \
+            +login anonymous \
+            +app_info_update 1 \
+            +app_update 1892930 ${SBOX_BRANCH:+-beta ${SBOX_BRANCH}} \
+            +quit
+    }
+
+    # Moves SteamCMD's record of the installed build from one folder to another
+    move_update_state() {
+        mkdir -p "$2"
+        for name in appmanifest_1892930.acf downloading temp; do
+            if [ -e "$1/${name}" ]; then
+                rm -rf "${2:?}/${name}"
+                mv "$1/${name}" "$2/${name}"
+            fi
+        done
+    }
+
+    if ! update_server; then
+        # Steam can refuse the file lists of the installed build once a newer one is out, and
+        # SteamCMD then stops with "state is 0x6". Without its record of that build it compares
+        # the files on disk instead and only downloads what changed.
+        echo "The s&box update failed, retrying without the previous update state. This can take a few minutes."
+        STATE_BACKUP="steamapps/update-state-backup"
+        rm -rf "${STATE_BACKUP}"
+        move_update_state steamapps "${STATE_BACKUP}"
+        if ! update_server; then
+            move_update_state "${STATE_BACKUP}" steamapps
+            echo "WARNING: The s&box update failed, starting the installed version. Reinstall the server if this keeps happening."
+        fi
+        rm -rf "${STATE_BACKUP}"
     fi
 fi
 
